@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <title>TMG Encoder (Custom Pass)</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; padding: 40px; background: #eceff1; }
+        .card { background: white; padding: 30px; border-radius: 12px; display: inline-block; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        input, button { margin: 10px; padding: 12px; border-radius: 6px; border: 1px solid #ccc; display: block; width: 100%; box-sizing: border-box; }
+        button { cursor: pointer; background: #6200ee; color: white; border: none; font-weight: bold; margin-top: 20px; }
+        button:disabled { background: #bbb; }
+        label { display: block; text-align: left; font-size: 0.9rem; color: #666; margin-top: 10px; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>TMG Encoder</h1>
+        <p>画像とパスワードを設定してください</p>
+        
+        <label for="upload">1. 画像を選択</label>
+        <input type="file" id="upload" accept="image/*">
+        
+        <label for="customPass">2. パスワードを設定 (6桁以上推奨)</label>
+        <input type="text" id="customPass" placeholder="例: mysecret123">
+        
+        <button id="convert" disabled>TMGに変換してダウンロード</button>
+    </div>
+
+    <script>
+        const upload = document.getElementById('upload');
+        const customPass = document.getElementById('customPass');
+        const btn = document.getElementById('convert');
+        let imgObj = null;
+
+        upload.onchange = (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (ev) => {
+                const img = new Image();
+                img.onload = () => { imgObj = img; btn.disabled = false; };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        };
+
+        btn.onclick = () => {
+            const pass = customPass.value.trim();
+            if (!pass) {
+                alert("パスワードを入力してください");
+                return;
+            }
+
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            
+            // 画質維持のため長辺を1000pxに調整（以前より高画質化）
+            const scale = Math.min(1, 1000 / Math.max(imgObj.width, imgObj.height));
+            canvas.width = imgObj.width * scale;
+            canvas.height = imgObj.height * scale;
+            ctx.drawImage(imgObj, 0, 0, canvas.width, canvas.height);
+
+            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+            let encryptedArray = [];
+
+            for (let i = 0; i < imgData.length; i += 4) {
+                let hex = ((1 << 24) + (imgData[i] << 16) + (imgData[i+1] << 8) + imgData[i+2]).toString(16).slice(1);
+                let bin = parseInt(hex, 16).toString(2).padStart(24, '0');
+                let oct = parseInt(bin, 2).toString(8);
+                encryptedArray.push(oct);
+            }
+
+            const tmgContent = {
+                img: {
+                    pixelData: btoa(encryptedArray.join(',')),
+                    pass: pass,
+                    size: `${canvas.width}x${canvas.height}`
+                }
+            };
+
+            const blob = new Blob([JSON.stringify(tmgContent)], {type: "text/plain"});
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = "data.tmg";
+            
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(url);
+
+            alert("変換完了！\n設定したパスワードで復元できます。");
+        };
+    </script>
+</body>
+</html>
